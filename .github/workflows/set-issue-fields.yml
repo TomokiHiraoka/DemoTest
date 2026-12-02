@@ -1,0 +1,24 @@
+name: Set Issue Fields on Open
+
+on:
+  issues:
+    types: [opened]
+
+jobs:
+  set-fields:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Set today's date to Issue field
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TODAY=$(TZ=Asia/Tokyo date +%Y-%m-%d)
+          gh api \
+            --method POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "/repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/issue-field-values" \
+            -f "issue_field_values[][name]=作成日" \
+            -f "issue_field_values[][value]=$TODAY"
