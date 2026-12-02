@@ -12,31 +12,22 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
-          OWNER="${{ github.repository_owner }}"
-
-          # 1. 個人アカウントまたは組織の Issue fields 一覧を取得
-          FIELDS_JSON=$(gh api \
+          # 1. 認証ユーザー（TomokiHiraoka）の Issue fields 一覧から「作成日」の ID を取得
+          FIELD_ID=$(gh api \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
-            "/users/${OWNER}/issue-fields" 2>/dev/null || \
-            gh api \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "/orgs/${OWNER}/issue-fields")
+            "/user/issue-fields" \
+            --jq '.[] | select(.name == "作成日") | .id')
 
-          # 2. 「作成日」の ID を取得
-          FIELD_ID=$(echo "$FIELDS_JSON" | jq -r '.[] | select(.name == "作成日") | .id')
-
-          if [ -z "$FIELD_ID" ] || [ "$FIELD_ID" = "null" ]; then
+          if [ -z "$FIELD_ID" ]; then
             echo "Error: '作成日' field not found."
-            echo "Available fields: $FIELDS_JSON"
             exit 1
           fi
 
-          # 3. 日本時間の今日の日付を YYYY-MM-DD 形式で生成
+          # 2. 日本時間の今日の日付を YYYY-MM-DD 形式で生成
           TODAY=$(TZ=Asia/Tokyo date +%Y-%m-%d)
 
-          # 4. Issue field に日付をセット
+          # 3. Issue field に日付をセット
           gh api \
             --method POST \
             -H "Accept: application/vnd.github+json" \
