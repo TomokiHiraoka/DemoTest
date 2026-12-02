@@ -7,18 +7,39 @@ on:
 jobs:
   set-fields:
     runs-on: ubuntu-latest
-    permissions:
-      issues: write
     steps:
       - name: Set today's date to Issue field
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
         run: |
+          # 1. アカウントの Issue fields 一覧から「作成日」の ID を取得
+          FIELD_ID=$(gh api \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "/users/${{ github.repository_owner }}/issue-fields" \
+            --jq '.[] | select(.name == "作成日") | .id')
+
+          if [ -z "$FIELD_ID" ]; then
+            echo "Error: '作成日' field not found."
+            exit 1
+          fi
+
+          # 2. 日本時間の今日の日付を YYYY-MM-DD 形式で生成
           TODAY=$(TZ=Asia/Tokyo date +%Y-%m-%d)
+
+          # 3. Issue field に日付をセット
           gh api \
             --method POST \
             -H "Accept: application/vnd.github+json" \
             -H "X-GitHub-Api-Version: 2022-11-28" \
             "/repos/${{ github.repository }}/issues/${{ github.event.issue.number }}/issue-field-values" \
-            -f "issue_field_values[][name]=作成日" \
-            -f "issue_field_values[][value]=$TODAY"
+            --input - <<EOF
+          {
+            "issue_field_values": [
+              {
+                "field_id": $FIELD_ID,
+                "value": "$TODAY"
+              }
+            ]
+          }
+          EOF
