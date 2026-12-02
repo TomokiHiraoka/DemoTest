@@ -14,6 +14,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GH_PAT }}
           OWNER: ${{ github.repository_owner }}
+          OWNER_TYPE: ${{ github.event.repository.owner.type }}
           PROJECT_NUMBER: 5
           ISSUE_ID: ${{ github.event.issue.node_id }}
           CREATED_AT: ${{ github.event.issue.created_at }}
@@ -21,37 +22,57 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 1. Project IDとフィールド情報を取得
-          RESPONSE=$(gh api graphql \
-            -f query='
-              query($owner: String!, $number: Int!) {
-                repositoryOwner(login: $owner) {
-                  projectV2(number: $number) {
-                    id
-                    title
-                    fields(first: 100) {
-                      nodes {
-                        ... on ProjectV2Field {
-                          id
-                          name
-                          dataType
-                        }
+          # 1. Projectの所有者種別を判定
+          if [ "$OWNER_TYPE" = "Organization" ]; then
+            OWNER_QUERY="organization"
+          elif [ "$OWNER_TYPE" = "User" ]; then
+            OWNER_QUERY="user"
+          else
+            echo "::error::Unknown owner type: $OWNER_TYPE"
+            exit 1
+          fi
+
+          echo "Owner: $OWNER"
+          echo "Owner type: $OWNER_TYPE"
+          echo "Project number: $PROJECT_NUMBER"
+
+          # 2. Project IDとフィールド情報を取得
+          QUERY='
+            query($owner: String!, $number: Int!) {
+              OWNER_QUERY(login: $owner) {
+                projectV2(number: $number) {
+                  id
+                  title
+                  fields(first: 100) {
+                    nodes {
+                      ... on ProjectV2Field {
+                        id
+                        name
+                        dataType
                       }
                     }
                   }
                 }
               }
-            ' \
+            }
+          '
+
+          QUERY="${QUERY//OWNER_QUERY/$OWNER_QUERY}"
+
+          RESPONSE=$(gh api graphql \
+            -f query="$QUERY" \
             -f owner="$OWNER" \
             -F number="$PROJECT_NUMBER")
 
           echo "$RESPONSE" | jq .
 
           PROJECT_ID=$(echo "$RESPONSE" | jq -r \
-            '.data.repositoryOwner.projectV2.id // empty')
+            --arg owner "$OWNER_QUERY" \
+            '.data[$owner].projectV2.id // empty')
 
           FIELD_ID=$(echo "$RESPONSE" | jq -r \
-            '.data.repositoryOwner.projectV2.fields.nodes[]
+            --arg owner "$OWNER_QUERY" \
+            '.data[$owner].projectV2.fields.nodes[]?
             | select(.name == "作成日" and .dataType == "DATE")
             | .id')
 
@@ -68,7 +89,7 @@ jobs:
           echo "PROJECT_ID: $PROJECT_ID"
           echo "FIELD_ID: $FIELD_ID"
 
-          # 2. IssueをProjectに追加してItem IDを取得
+          # 3. IssueをProjectに追加してItem IDを取得
           ITEM_ID=$(gh api graphql \
             -f query='
               mutation($project: ID!, $issue: ID!) {
@@ -88,12 +109,12 @@ jobs:
 
           echo "ITEM_ID: $ITEM_ID"
 
-          # 3. Issue作成日時を日本時間の日付に変換
+          # 4. Issue作成日時を日本時間に変換
           TODAY=$(TZ=Asia/Tokyo date -d "$CREATED_AT" +%Y-%m-%d)
 
           echo "Creation date: $TODAY"
 
-          # 4. 作成日フィールドの既存値を確認
+          # 5. 作成日の既存値を確認
           CURRENT_DATE=$(gh api graphql \
             -f query='
               query($item: ID!) {
@@ -116,7 +137,7 @@ jobs:
             exit 0
           fi
 
-          # 5. 作成日フィールドを更新
+          # 6. 作成日フィールドを更新
           gh api graphql \
             -f query='
               mutation(
