@@ -15,7 +15,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GH_PAT }}
           OWNER: ${{ github.repository_owner }}
           OWNER_TYPE: ${{ github.event.repository.owner.type }}
-          PROJECT_NUMBER: 5
+          PROJECT_NUMBER: 3
           ISSUE_ID: ${{ github.event.issue.node_id }}
           CREATED_AT: ${{ github.event.issue.created_at }}
 
